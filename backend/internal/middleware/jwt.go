@@ -1,12 +1,14 @@
 package middleware
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
 	"fimuver/internal/auth"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // JWTAuthMiddleware prüft Authorization Header und setzt user id in Context
@@ -27,6 +29,11 @@ func JWTAuthMiddleware() gin.HandlerFunc {
 		token := parts[1]
 		userID, err := auth.ParseToken(token)
 		if err != nil {
+			if errors.Is(err, jwt.ErrTokenExpired) {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "token expired"})
+				return
+			}
+
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
 			return
 		}
