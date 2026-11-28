@@ -2,40 +2,18 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080
 
 const getAuthToken = () => {
   try {
-    const directToken = sessionStorage.getItem('auth_token') || localStorage.getItem('auth_token');
-    if (directToken) {
-      return directToken;
-    }
-
-    const userMetadata = localStorage.getItem('user_metadata');
-    if (userMetadata) {
-      const parsedMetadata = JSON.parse(userMetadata);
-      return parsedMetadata?.auth_token || null;
-    }
-
-    return null;
+    return sessionStorage.getItem('auth_token') || localStorage.getItem('auth_token');
   } catch {
     return null;
   }
 };
 
-export { getAuthToken };
-
-/**
- * CSRF Token aus Cookie auslesen
- */
-const getCsrfToken = () => {
-  const name = 'X-CSRF-Token';
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop().split(';').shift();
-  return null;
-};
+const AUTH_ENDPOINTS = ['/users/login', '/users/register', '/users/logout'];
 
 /**
  * Fetch-Wrapper mit:
- * - HttpOnly Cookie Auto-Versand (credentials: 'include')
- * - CSRF-Token Protection
+ * - JWT als Bearer-Token im Authorization-Header
+ * - zentraler 401-Behandlung (Session abgelaufen → 'auth:expired'-Event)
  * - Error Handling
  * - JSON Parsing
  */
@@ -58,14 +36,6 @@ export const apiRequest = async (endpoint, options = {}) => {
     finalHeaders.Authorization = `Bearer ${authToken}`;
   }
 
-  // CSRF-Token nur für Mutation-Requests (POST, PUT, DELETE, PATCH)
-  if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method.toUpperCase())) {
-    const csrfToken = getCsrfToken();
-    if (csrfToken) {
-      finalHeaders['X-CSRF-Token'] = csrfToken;
-    }
-  }
-
   const url = endpoint.startsWith('http')
     ? endpoint
     : `${API_BASE_URL}${endpoint}`;
@@ -75,7 +45,7 @@ export const apiRequest = async (endpoint, options = {}) => {
       method,
       headers: finalHeaders,
       body: body ? JSON.stringify(body) : null,
-      // WICHTIG: Credentials inkludieren für Cookie-Auth
+      // Cookies mitsenden (aktuell nicht für Auth genutzt, Auth läuft über den Bearer-Header)
       credentials: 'include',
       ...fetchOptions,
     });
@@ -89,6 +59,19 @@ export const apiRequest = async (endpoint, options = {}) => {
         errorMessage = errorData.error || errorData.message || errorMessage;
       } catch {
         // Response war nicht JSON
+      }
+
+      // Token abgelaufen/ungültig → lokale Session löschen und App benachrichtigen.
+      // Login/Register/Logout ausgenommen (401 dort = falsche Zugangsdaten bzw. egal).
+      if (response.status === 401 && !AUTH_ENDPOINTS.some((p) => endpoint.startsWith(p))) {
+        // Nur einmal melden, auch wenn mehrere Requests parallel mit 401 scheitern
+        const hadSession = localStorage.getItem('user_metadata') !== null;
+        localStorage.removeItem('auth_token');
+        localStorage.removeItem('user_metadata');
+        sessionStorage.removeItem('auth_token');
+        if (hadSession) {
+          window.dispatchEvent(new CustomEvent('auth:expired', { detail: { message: errorMessage } }));
+        }
       }
 
       const error = new Error(errorMessage);

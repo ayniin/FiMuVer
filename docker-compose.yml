@@ -34,6 +34,7 @@ services:
       - TVDB_BASE_URL=${TVDB_BASE_URL}
       - TMDB_API_KEY=${TMDB_API_KEY}
       - TMDB_BASE_URL=${TMDB_BASE_URL}
+      - DISCOGS_API_TOKEN=${DISCOGS_API_TOKEN}
     ports:
       - "8080:8080"
     depends_on:

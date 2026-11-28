@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Auth from './pages/Auth';
 import Landing from './pages/Landing';
@@ -7,7 +7,33 @@ import CollectionPage from './pages/CollectionPage';
 import ItemDetailPage from './pages/ItemDetailPage';
 import Layout from './components/Layout';
 import FeedbackProvider from './feedback/FeedbackProvider';
+import { useFeedback } from './feedback/context';
 import { getCurrentUser, logout } from './services/userapi';
+
+/**
+ * Reagiert auf das 'auth:expired'-Event aus apiClient.
+ * Muss innerhalb des FeedbackProviders liegen, damit toast() verfügbar ist.
+ */
+function AuthExpiredListener({ onExpired }) {
+  const { toast } = useFeedback();
+
+  useEffect(() => {
+    const handler = (event) => {
+      const expired = event.detail?.message === 'token expired';
+      toast(
+        expired
+          ? 'Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.'
+          : 'Deine Anmeldung ist ungültig. Bitte melde dich erneut an.',
+        'error'
+      );
+      onExpired();
+    };
+    window.addEventListener('auth:expired', handler);
+    return () => window.removeEventListener('auth:expired', handler);
+  }, [toast, onExpired]);
+
+  return null;
+}
 
 function App() {
   const [user, setUser] = useState(getCurrentUser);
@@ -21,8 +47,11 @@ function App() {
     setUser(null);
   };
 
+  const handleSessionExpired = useCallback(() => setUser(null), []);
+
   return (
     <FeedbackProvider>
+      <AuthExpiredListener onExpired={handleSessionExpired} />
       <BrowserRouter>
         {!user ? (
           <Routes>

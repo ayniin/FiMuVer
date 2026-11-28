@@ -22,7 +22,7 @@ backend/docs.go
 .DS_Store
 
 # Node
-frontend/node_modules/
+node_modules/
 frontend/dist/
 frontend/.env.local
 frontend/.env.*.local
