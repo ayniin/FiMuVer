@@ -57,8 +57,7 @@ func NewItemHandler(db *db.Database) *ItemHandler {
 	return &ItemHandler{db: db}
 }
 
-// ownedCollectionID parst :id und prüft, ob die Collection dem eingeloggten User gehört.
-// Schreibt bei Fehler selbst die Response und gibt ok=false zurück.
+// ownedCollectionID checks whether the authenticated user owns the route collection.
 func (h *ItemHandler) ownedCollectionID(c *gin.Context) (uint, bool) {
 	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
@@ -89,7 +88,6 @@ func (h *ItemHandler) AddItem(c *gin.Context) {
 		badRequest(c, msgInvalidRequestBody)
 		return
 	}
-
 	if req.Title == "" {
 		badRequest(c, msgTitleRequired)
 		return
@@ -97,7 +95,6 @@ func (h *ItemHandler) AddItem(c *gin.Context) {
 
 	item := models.Item{CollectionID: collectionID}
 	applyItemRequest(&item, req)
-
 	if err := h.db.DB.Create(&item).Error; err != nil {
 		serverError(c, msgCreateItem)
 		return
@@ -123,7 +120,6 @@ func (h *ItemHandler) UpdateItem(c *gin.Context) {
 		badRequest(c, msgInvalidRequestBody)
 		return
 	}
-
 	if req.Title == "" {
 		badRequest(c, msgTitleRequired)
 		return
@@ -136,7 +132,6 @@ func (h *ItemHandler) UpdateItem(c *gin.Context) {
 	}
 
 	applyItemRequest(&item, req)
-
 	if err := h.db.DB.Save(&item).Error; err != nil {
 		serverError(c, msgUpdateItem)
 		return

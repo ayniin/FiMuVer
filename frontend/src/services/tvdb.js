@@ -1,20 +1,15 @@
 import { apiGet } from './apiClient';
 
-// Filme werden über TMDB gesucht, gespeichert wird aber die IMDb-ID (getImdbId). Serien kommen von TVDB.
+// TVDB-Suchergebnisse bleiben über TVDB-Endpunkte getrennt von den TMDB-Suchergebnissen.
 const TVDBAPI = {
     async searchSeries(query) {
-        const response = await apiGet(`/tvdb/search/series?q=${encodeURIComponent(query)}`);
-        return response?.data || [];
+        const data = await apiGet(`/tvdb/search/series?q=${encodeURIComponent(query)}`);
+        return data?.data || [];
     },
 
     async searchMovies(query) {
-        const response = await apiGet(`/tmdb/search/movies?q=${encodeURIComponent(query)}`);
-        return response?.data || [];
-    },
-
-    async getImdbId(tmdbId) {
-        const response = await apiGet(`/tmdb/movies/${encodeURIComponent(tmdbId)}/imdb`);
-        return response?.data?.imdb_id || '';
+        const data = await apiGet(`/tvdb/search/movies?q=${encodeURIComponent(query)}`);
+        return data?.data || [];
     },
 };
 

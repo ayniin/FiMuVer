@@ -26,8 +26,8 @@ const (
 	msgItemNotFound  = "item not found"
 	msgTitleRequired = "title is required"
 	msgCreateItem    = "could not create item"
-	msgDeleteItem    = "could not delete item"
 	msgUpdateItem    = "could not update item"
+	msgDeleteItem    = "could not delete item"
 
 	// User
 	msgInvalidUserID      = "invalid user id"
@@ -52,7 +52,12 @@ const (
 
 	// TVDB
 	msgTVDBUnavailable = "tvdb request failed"
+
+	// TMDB
 	msgTMDBUnavailable = "tmdb request failed"
+
+	// Discogs
+	msgDiscogsUnavailable = "discogs request failed"
 
 	// Settings
 	msgInvalidSettingID = "invalid setting id"

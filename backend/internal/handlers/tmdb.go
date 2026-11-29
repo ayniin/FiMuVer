@@ -42,3 +42,19 @@ func (h *TMDBHandler) GetImdbID(c *gin.Context) {
 
 	ok(c, gin.H{"imdb_id": imdbID})
 }
+
+func (h *TMDBHandler) SearchSeries(c *gin.Context) {
+	query := c.Query("q")
+	if query == "" {
+		badRequest(c, msgMissingQueryParam)
+		return
+	}
+
+	results, err := h.tmdbClient.SearchSeries(query)
+	if err != nil {
+		badGateway(c, msgTMDBUnavailable)
+		return
+	}
+
+	ok(c, results)
+}

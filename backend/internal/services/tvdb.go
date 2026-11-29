@@ -176,3 +176,13 @@ func (c *TVDBClient) SearchSeries(query string) ([]tvdbSearchResultStruct, error
 
 	return resp.Data, nil
 }
+
+func (c *TVDBClient) SearchMovies(query string) ([]tvdbSearchResultStruct, error) {
+	var resp tvdbSearchResponse
+	path := fmt.Sprintf("/search?query=%s&type=movie", url.QueryEscape(query))
+	if err := c.doRequest(path, &resp); err != nil {
+		return nil, err
+	}
+
+	return resp.Data, nil
+}

@@ -29,8 +29,6 @@ func main() {
 		log.Fatalf("Fehler beim Laden der Konfiguration: %v", err)
 	}
 
-	// Gib die geladene Konfiguration aus
-	log.Printf("Geladene Konfiguration: %+v\n", cfg)
 	log.Printf("Datenbank DSN: %s\n", cfg.Database.GetDSN())
 
 	// Initialisiere Datenbank
@@ -73,6 +71,7 @@ func main() {
 	inviteHandler := handlers.NewInviteHandler(database)
 	tvdbHandler := handlers.NewTVDBHandler(&cfg.TVDB)
 	tmdbHandler := handlers.NewTMDBHandler(&cfg.TMDB)
+	discogsHandler := handlers.NewDiscogsHandler(&cfg.Discogs)
 
 	api := router.Group("/api/v1")
 	{
@@ -80,7 +79,6 @@ func main() {
 		users := api.Group("/users")
 		{
 			users.POST("", userHandler.RegisterUser)
-			users.GET("/:id", userHandler.GetUserByID)
 			users.POST("login", userHandler.LoginUser)
 			users.POST("register", userHandler.RegisterUser)
 		}
@@ -89,6 +87,8 @@ func main() {
 	secure := api.Group("")
 	secure.Use(middleware.JWTAuthMiddleware())
 	{
+		secure.GET("/users/:id", userHandler.GetUserByID)
+
 		settings := secure.Group("/settings")
 		{
 			settings.GET("", settingsHandler.GetAllSettings)
@@ -120,12 +120,21 @@ func main() {
 		tvdb := secure.Group("/tvdb")
 		{
 			tvdb.GET("/search/series", tvdbHandler.SearchSeries)
+			tvdb.GET("/search/movies", tvdbHandler.SearchMovies)
 		}
 
 		tmdb := secure.Group("/tmdb")
 		{
 			tmdb.GET("/search/movies", tmdbHandler.SearchMovies)
 			tmdb.GET("/movies/:id/imdb", tmdbHandler.GetImdbID)
+			tmdb.GET("/search/series", tmdbHandler.SearchSeries)
+		}
+
+		discogs := secure.Group("/discogs")
+		{
+			discogs.GET("/search/releases", discogsHandler.SearchReleases)
+			discogs.GET("/search/masters", discogsHandler.SearchMasters)
+			discogs.GET("/search/artists", discogsHandler.SearchArtists)
 		}
 
 		editions := secure.Group("/editions")

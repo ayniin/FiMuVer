@@ -20,4 +20,11 @@ tvdb:
 
 tmdb:
   token: "" # API Read Access Token von themoviedb.org/settings/api
+  tmdb_api_key: ""
   base_url: "https://api.themoviedb.org/3"
+  image_base_url: "https://image.tmdb.org/t/p/w500"
+
+discogs:
+  discogs_token: ""
+  base_url: "https://api.discogs.com"
+  user_agent: "FiMuVer/1.0"

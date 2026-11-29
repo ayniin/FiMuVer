@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"fimuver/internal/config"
@@ -14,45 +15,65 @@ import (
 const tmdbImageBaseURL = "https://image.tmdb.org/t/p/w342"
 
 type TMDBClient struct {
-	token   string
-	baseURL string
-	client  *http.Client
+	token        string
+	apiKey       string
+	baseURL      string
+	imageBaseURL string
+	client       *http.Client
 }
 
-// TMDBSearchResult hat dieselbe Form wie die TVDB-Ergebnisse, damit das Frontend beide gleich behandeln kann.
-// TmdbID dient nur zum Nachladen der IMDb-ID (ImdbID), gespeichert wird am Item die IMDb-ID.
 type TMDBSearchResult struct {
+	ID       int    `json:"id"`
 	TmdbID   string `json:"tmdb_id"`
 	Name     string `json:"name"`
 	Overview string `json:"overview"`
 	Year     int    `json:"year"`
 	ImageURL string `json:"image_url"`
+	Type     string `json:"type"`
 }
 
 type tmdbSearchResponse struct {
 	Results []struct {
-		ID          int    `json:"id"`
-		Title       string `json:"title"`
-		Overview    string `json:"overview"`
-		ReleaseDate string `json:"release_date"` // "1999-03-30" oder leer
-		PosterPath  string `json:"poster_path"`  // "/abc.jpg" oder leer
+		ID           int    `json:"id"`
+		Title        string `json:"title"`
+		Name         string `json:"name"`
+		Overview     string `json:"overview"`
+		ReleaseDate  string `json:"release_date"`
+		FirstAirDate string `json:"first_air_date"`
+		PosterPath   string `json:"poster_path"`
 	} `json:"results"`
 }
 
 func NewTMDBClient(cfg *config.TMDBConfig) *TMDBClient {
 	return &TMDBClient{
-		token:   cfg.Token,
-		baseURL: cfg.BaseURL,
-		client:  &http.Client{Timeout: 10 * time.Second},
+		token:        cfg.Token,
+		apiKey:       cfg.TmdbApiKey,
+		baseURL:      cfg.BaseURL,
+		imageBaseURL: cfg.ImageBaseURL,
+		client:       &http.Client{Timeout: 10 * time.Second},
 	}
 }
 
 func (c *TMDBClient) get(path string, out any) error {
-	req, err := http.NewRequest(http.MethodGet, c.baseURL+path, nil)
+	requestURL := strings.TrimRight(c.baseURL, "/") + path
+	if c.token == "" && c.apiKey != "" {
+		parsedURL, err := url.Parse(requestURL)
+		if err != nil {
+			return fmt.Errorf("error creating tmdb request: %v", err)
+		}
+		query := parsedURL.Query()
+		query.Set("api_key", c.apiKey)
+		parsedURL.RawQuery = query.Encode()
+		requestURL = parsedURL.String()
+	}
+
+	req, err := http.NewRequest(http.MethodGet, requestURL, nil)
 	if err != nil {
 		return fmt.Errorf("error creating tmdb request: %v", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.client.Do(req)
@@ -64,14 +85,12 @@ func (c *TMDBClient) get(path string, out any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("tmdb request failed with status: %s", resp.Status)
 	}
-
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		return fmt.Errorf("error decoding tmdb response: %v", err)
 	}
 	return nil
 }
 
-// ImdbID holt die IMDb-ID zu einer TMDB-Film-ID. Leerer String, wenn TMDB keine kennt.
 func (c *TMDBClient) ImdbID(tmdbID string) (string, error) {
 	var raw struct {
 		ImdbID string `json:"imdb_id"`
@@ -83,25 +102,54 @@ func (c *TMDBClient) ImdbID(tmdbID string) (string, error) {
 }
 
 func (c *TMDBClient) SearchMovies(query string) ([]TMDBSearchResult, error) {
+	return c.search("/search/movie", query, "movie")
+}
+
+func (c *TMDBClient) SearchSeries(query string) ([]TMDBSearchResult, error) {
+	return c.search("/search/tv", query, "series")
+}
+
+func (c *TMDBClient) search(endpoint, query, mediaType string) ([]TMDBSearchResult, error) {
 	var raw tmdbSearchResponse
-	if err := c.get(fmt.Sprintf("/search/movie?query=%s&language=de-DE", url.QueryEscape(query)), &raw); err != nil {
+	path := fmt.Sprintf("%s?query=%s&language=de-DE", endpoint, url.QueryEscape(query))
+	if err := c.get(path, &raw); err != nil {
 		return nil, err
 	}
 
+	imageBaseURL := c.imageBaseURL
+	if imageBaseURL == "" {
+		imageBaseURL = tmdbImageBaseURL
+	}
+	imageBaseURL = strings.TrimRight(imageBaseURL, "/")
+
 	results := make([]TMDBSearchResult, 0, len(raw.Results))
-	for _, r := range raw.Results {
-		res := TMDBSearchResult{
-			TmdbID:   strconv.Itoa(r.ID),
-			Name:     r.Title,
-			Overview: r.Overview,
+	for _, result := range raw.Results {
+		name := result.Title
+		date := result.ReleaseDate
+		if mediaType == "series" {
+			name = result.Name
+			date = result.FirstAirDate
 		}
-		if len(r.ReleaseDate) >= 4 {
-			res.Year, _ = strconv.Atoi(r.ReleaseDate[:4])
+
+		year := 0
+		if len(date) >= 4 {
+			year, _ = strconv.Atoi(date[:4])
 		}
-		if r.PosterPath != "" {
-			res.ImageURL = tmdbImageBaseURL + r.PosterPath
+
+		imageURL := ""
+		if result.PosterPath != "" {
+			imageURL = imageBaseURL + result.PosterPath
 		}
-		results = append(results, res)
+
+		results = append(results, TMDBSearchResult{
+			ID:       result.ID,
+			TmdbID:   strconv.Itoa(result.ID),
+			Name:     name,
+			Overview: result.Overview,
+			Year:     year,
+			ImageURL: imageURL,
+			Type:     mediaType,
+		})
 	}
 	return results, nil
 }
