@@ -59,7 +59,7 @@ func NewItemHandler(db *db.Database) *ItemHandler {
 
 // ownedCollectionID checks whether the authenticated user owns the route collection.
 func (h *ItemHandler) ownedCollectionID(c *gin.Context) (uint, bool) {
-	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	id64, err := strconv.ParseUint(c.Param("id"), 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgInvalidCollectionID)
 		return 0, false
@@ -109,7 +109,7 @@ func (h *ItemHandler) UpdateItem(c *gin.Context) {
 		return
 	}
 
-	itemID, err := strconv.ParseUint(c.Param("itemId"), 10, 64)
+	itemID, err := strconv.ParseUint(c.Param("itemId"), 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgInvalidItemID)
 		return
@@ -146,7 +146,7 @@ func (h *ItemHandler) DeleteItem(c *gin.Context) {
 		return
 	}
 
-	itemID, err := strconv.ParseUint(c.Param("itemId"), 10, 64)
+	itemID, err := strconv.ParseUint(c.Param("itemId"), 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgInvalidItemID)
 		return

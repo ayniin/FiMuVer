@@ -85,7 +85,7 @@ func (h *CollectionHandler) UpdateCollection(c *gin.Context) {
 		badRequest(c, msgCollectionIDRequired)
 		return
 	}
-	id64, err := strconv.ParseUint(idStr, 10, 64)
+	id64, err := strconv.ParseUint(idStr, 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgInvalidCollectionID)
 		return
@@ -115,7 +115,7 @@ func (h *CollectionHandler) UpdateCollection(c *gin.Context) {
 }
 
 func (h *CollectionHandler) GetCollectionByID(c *gin.Context) {
-	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	id64, err := strconv.ParseUint(c.Param("id"), 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgInvalidCollectionID)
 		return
@@ -137,7 +137,7 @@ func (h *CollectionHandler) GetCollectionByID(c *gin.Context) {
 
 func (h *CollectionHandler) DeleteCollection(c *gin.Context) {
 	userID := c.GetUint("user_id")
-	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	id64, err := strconv.ParseUint(c.Param("id"), 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgCollectionIDRequired)
 		return
