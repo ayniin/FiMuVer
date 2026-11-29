@@ -70,6 +70,8 @@ const ItemDetailPage = () => {
     ['Typ', MEDIA_TYPE_LABELS[item.media_type]],
     [isMusicType(item.media_type) ? 'Künstler' : 'Regisseur', isMusicType(item.media_type) ? item.artist : item.director],
     ['Jahr', item.year || null],
+    ['Edition', item.edition],
+    ['IMDb', item.imdb_id],
     ['Genre', item.genre],
     ['Zustand', CONDITION_LABELS[item.condition]],
     ['Lagerort', item.location],
@@ -114,7 +116,11 @@ const ItemDetailPage = () => {
                 {details.map(([label, value]) => (
                   <div key={label}>
                     <dt>{label}</dt>
-                    <dd>{value}</dd>
+                    <dd>
+                      {label === 'IMDb' ? (
+                        <a href={`https://www.imdb.com/title/${encodeURIComponent(value)}/`} target="_blank" rel="noreferrer">{value}</a>
+                      ) : value}
+                    </dd>
                   </div>
                 ))}
               </dl>

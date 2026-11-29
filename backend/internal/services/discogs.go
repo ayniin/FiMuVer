@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"fimuver/internal/config"
@@ -62,17 +61,13 @@ func (c *DiscogsClient) doRequest(path string, out interface{}) error {
 }
 
 func (c *DiscogsClient) get(path string) (*http.Response, error) {
-	separator := "?"
-	if strings.Contains(path, "?") {
-		separator = "&"
-	}
-
-	req, err := http.NewRequest(http.MethodGet, c.baseUrl+path+separator+"token="+url.QueryEscape(c.token), nil)
+	req, err := http.NewRequest(http.MethodGet, c.baseUrl+path, nil)
 	if err != nil {
 		return nil, fmt.Errorf("error creating GET request: %v", err)
 	}
 
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Discogs token="+c.token)
 	// Discogs verlangt einen aussagekräftigen User-Agent, sonst wird die Anfrage abgelehnt
 	req.Header.Set("User-Agent", c.userAgent)
 

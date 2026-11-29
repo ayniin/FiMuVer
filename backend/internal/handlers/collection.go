@@ -38,7 +38,6 @@ func NewCollectionHandler(db *db.Database) *CollectionHandler {
 func (h *CollectionHandler) GetAllCollectionsForUser(c *gin.Context) {
 	userID := c.GetUint("user_id")
 
-	// Use CollectionService to fetch collections
 	svc := services.NewCollectionService(h.db)
 	collections, err := svc.GetCollectionsByUserID(userID)
 	if err != nil {
@@ -57,21 +56,19 @@ func (h *CollectionHandler) CreateCollection(c *gin.Context) {
 	}
 
 	userID := c.GetUint("user_id")
-
-	// create model and persist via service
 	svc := services.NewCollectionService(h.db)
 	col := models.Collection{
 		UserID:      userID,
 		Name:        collectionDTO.Name,
 		Description: collectionDTO.Description,
 	}
-	crea, err := svc.AddCollection(col)
+	createdCollection, err := svc.AddCollection(col)
 	if err != nil {
 		serverError(c, msgCreateCollection)
 		return
 	}
 
-	created(c, msgCreateCollectionSuccess, newCollectionResponse(*crea))
+	created(c, msgCreateCollectionSuccess, newCollectionResponse(*createdCollection))
 }
 
 func (h *CollectionHandler) UpdateCollection(c *gin.Context) {
@@ -82,30 +79,23 @@ func (h *CollectionHandler) UpdateCollection(c *gin.Context) {
 	}
 
 	userID := c.GetUint("user_id")
-
 	svc := services.NewCollectionService(h.db)
-	// parse collection id from path
 	idStr := c.Param("id")
 	if idStr == "" {
 		badRequest(c, msgCollectionIDRequired)
 		return
 	}
-	// parse uint using strconv for clarity
-	id64, err := strconv.ParseUint(idStr, 10, 64)
+	id64, err := strconv.ParseUint(idStr, 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgInvalidCollectionID)
 		return
 	}
-	id := uint(id64)
 
-	// load existing collection
-	existing, err := svc.GetCollectionByID(uint(id))
+	existing, err := svc.GetCollectionByID(uint(id64))
 	if err != nil {
 		notFound(c, msgCollectionNotFound)
 		return
 	}
-
-	// ownership check
 	if existing.UserID != userID {
 		forbidden(c)
 		return
@@ -115,8 +105,7 @@ func (h *CollectionHandler) UpdateCollection(c *gin.Context) {
 		Name:        collectionDTO.Name,
 		Description: collectionDTO.Description,
 	}
-
-	updated, err := svc.UpdateCollection(uint(id), updates)
+	updated, err := svc.UpdateCollection(uint(id64), updates)
 	if err != nil {
 		serverError(c, msgUpdateCollection)
 		return
@@ -126,13 +115,11 @@ func (h *CollectionHandler) UpdateCollection(c *gin.Context) {
 }
 
 func (h *CollectionHandler) GetCollectionByID(c *gin.Context) {
-	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	id64, err := strconv.ParseUint(c.Param("id"), 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgInvalidCollectionID)
 		return
 	}
-
-	userID := c.GetUint("user_id")
 
 	svc := services.NewCollectionService(h.db)
 	col, err := svc.GetCollectionByID(uint(id64))
@@ -140,8 +127,7 @@ func (h *CollectionHandler) GetCollectionByID(c *gin.Context) {
 		notFound(c, msgCollectionNotFound)
 		return
 	}
-
-	if col.UserID != userID {
+	if col.UserID != c.GetUint("user_id") {
 		forbidden(c)
 		return
 	}
@@ -151,8 +137,7 @@ func (h *CollectionHandler) GetCollectionByID(c *gin.Context) {
 
 func (h *CollectionHandler) DeleteCollection(c *gin.Context) {
 	userID := c.GetUint("user_id")
-
-	id64, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	id64, err := strconv.ParseUint(c.Param("id"), 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgCollectionIDRequired)
 		return
@@ -170,15 +155,7 @@ func (h *CollectionHandler) DeleteCollection(c *gin.Context) {
 func newCollectionArrayResponse(c []models.Collection) []CollectionResponse {
 	collections := make([]CollectionResponse, 0, len(c))
 	for _, col := range c {
-		collections = append(collections, CollectionResponse{
-			ID:          col.ID,
-			UserID:      col.UserID,
-			Name:        col.Name,
-			Description: col.Description,
-			CreatedAt:   col.CreatedAt,
-			UpdatedAt:   col.UpdatedAt,
-			Items:       newItemArrayResponse(col.Items),
-		})
+		collections = append(collections, newCollectionResponse(col))
 	}
 	return collections
 }

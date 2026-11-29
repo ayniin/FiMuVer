@@ -19,6 +19,7 @@ export default function MediaCard({ media, to, onDelete }) {
           <Link to={to} className="media-card-link">{media.title}</Link>
         </h3>
         {meta && <p className="media-card-meta">{meta}</p>}
+        {media.edition && <p className="media-card-edition">{media.edition}</p>}
       </div>
 
       <button

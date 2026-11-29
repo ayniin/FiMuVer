@@ -26,7 +26,9 @@ type ItemRequest struct {
 	Condition   string `json:"condition"`
 	Location    string `json:"location"`
 	Notes       string `json:"notes"`
+	Edition     string `json:"edition"`
 	TVDBID      string `json:"tvdb_id"`
+	ImdbID      string `json:"imdb_id"`
 	ImageURL    string `json:"image_url"`
 }
 
@@ -43,7 +45,9 @@ type ItemResponse struct {
 	Condition    string    `json:"condition"`
 	Location     string    `json:"location"`
 	Notes        string    `json:"notes"`
+	Edition      string    `json:"edition"`
 	TVDBID       string    `json:"tvdb_id"`
+	ImdbID       string    `json:"imdb_id"`
 	ImageURL     string    `json:"image_url"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
@@ -53,22 +57,29 @@ func NewItemHandler(db *db.Database) *ItemHandler {
 	return &ItemHandler{db: db}
 }
 
-func (h *ItemHandler) AddItem(c *gin.Context) {
-	collectionID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+// ownedCollectionID checks whether the authenticated user owns the route collection.
+func (h *ItemHandler) ownedCollectionID(c *gin.Context) (uint, bool) {
+	id64, err := strconv.ParseUint(c.Param("id"), 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgInvalidCollectionID)
-		return
+		return 0, false
 	}
 
-	userID := c.GetUint("user_id")
-	collSvc := services.NewCollectionService(h.db)
-	collection, err := collSvc.GetCollectionByID(uint(collectionID))
+	col, err := services.NewCollectionService(h.db).GetCollectionByID(uint(id64))
 	if err != nil {
 		notFound(c, msgCollectionNotFound)
-		return
+		return 0, false
 	}
-	if collection.UserID != userID {
+	if col.UserID != c.GetUint("user_id") {
 		forbidden(c)
+		return 0, false
+	}
+	return col.ID, true
+}
+
+func (h *ItemHandler) AddItem(c *gin.Context) {
+	collectionID, ok := h.ownedCollectionID(c)
+	if !ok {
 		return
 	}
 
@@ -77,28 +88,13 @@ func (h *ItemHandler) AddItem(c *gin.Context) {
 		badRequest(c, msgInvalidRequestBody)
 		return
 	}
-
 	if req.Title == "" {
 		badRequest(c, msgTitleRequired)
 		return
 	}
 
-	item := models.Item{
-		CollectionID: uint(collectionID),
-		Title:        req.Title,
-		Description:  req.Description,
-		MediaType:    req.MediaType,
-		Artist:       req.Artist,
-		Director:     req.Director,
-		Year:         req.Year,
-		Genre:        req.Genre,
-		Condition:    req.Condition,
-		Location:     req.Location,
-		Notes:        req.Notes,
-		TVDBID:       req.TVDBID,
-		ImageURL:     req.ImageURL,
-	}
-
+	item := models.Item{CollectionID: collectionID}
+	applyItemRequest(&item, req)
 	if err := h.db.DB.Create(&item).Error; err != nil {
 		serverError(c, msgCreateItem)
 		return
@@ -108,27 +104,14 @@ func (h *ItemHandler) AddItem(c *gin.Context) {
 }
 
 func (h *ItemHandler) UpdateItem(c *gin.Context) {
-	itemID, err := strconv.ParseUint(c.Param("itemId"), 10, 64)
+	collectionID, ok := h.ownedCollectionID(c)
+	if !ok {
+		return
+	}
+
+	itemID, err := strconv.ParseUint(c.Param("itemId"), 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgInvalidItemID)
-		return
-	}
-
-	var item models.Item
-	if err := h.db.DB.First(&item, itemID).Error; err != nil {
-		notFound(c, msgItemNotFound)
-		return
-	}
-
-	userID := c.GetUint("user_id")
-	collSvc := services.NewCollectionService(h.db)
-	collection, err := collSvc.GetCollectionByID(item.CollectionID)
-	if err != nil {
-		notFound(c, msgCollectionNotFound)
-		return
-	}
-	if collection.UserID != userID {
-		forbidden(c)
 		return
 	}
 
@@ -137,25 +120,18 @@ func (h *ItemHandler) UpdateItem(c *gin.Context) {
 		badRequest(c, msgInvalidRequestBody)
 		return
 	}
-
 	if req.Title == "" {
 		badRequest(c, msgTitleRequired)
 		return
 	}
 
-	item.Title = req.Title
-	item.Description = req.Description
-	item.MediaType = req.MediaType
-	item.Artist = req.Artist
-	item.Director = req.Director
-	item.Year = req.Year
-	item.Genre = req.Genre
-	item.Condition = req.Condition
-	item.Location = req.Location
-	item.Notes = req.Notes
-	item.TVDBID = req.TVDBID
-	item.ImageURL = req.ImageURL
+	var item models.Item
+	if err := h.db.DB.Where("id = ? AND collection_id = ?", itemID, collectionID).First(&item).Error; err != nil {
+		notFound(c, msgItemNotFound)
+		return
+	}
 
+	applyItemRequest(&item, req)
 	if err := h.db.DB.Save(&item).Error; err != nil {
 		serverError(c, msgUpdateItem)
 		return
@@ -165,31 +141,18 @@ func (h *ItemHandler) UpdateItem(c *gin.Context) {
 }
 
 func (h *ItemHandler) DeleteItem(c *gin.Context) {
-	itemID, err := strconv.ParseUint(c.Param("itemId"), 10, 64)
+	collectionID, ok := h.ownedCollectionID(c)
+	if !ok {
+		return
+	}
+
+	itemID, err := strconv.ParseUint(c.Param("itemId"), 10, strconv.IntSize)
 	if err != nil {
 		badRequest(c, msgInvalidItemID)
 		return
 	}
 
-	var item models.Item
-	if err := h.db.DB.First(&item, itemID).Error; err != nil {
-		notFound(c, msgItemNotFound)
-		return
-	}
-
-	userID := c.GetUint("user_id")
-	collSvc := services.NewCollectionService(h.db)
-	collection, err := collSvc.GetCollectionByID(item.CollectionID)
-	if err != nil {
-		notFound(c, msgCollectionNotFound)
-		return
-	}
-	if collection.UserID != userID {
-		forbidden(c)
-		return
-	}
-
-	result := h.db.DB.Delete(&models.Item{}, itemID)
+	result := h.db.DB.Where("id = ? AND collection_id = ?", itemID, collectionID).Delete(&models.Item{})
 	if result.Error != nil {
 		serverError(c, msgDeleteItem)
 		return
@@ -200,6 +163,23 @@ func (h *ItemHandler) DeleteItem(c *gin.Context) {
 	}
 
 	okMessage(c, msgItemDeleted, nil)
+}
+
+func applyItemRequest(i *models.Item, req ItemRequest) {
+	i.Title = req.Title
+	i.Description = req.Description
+	i.MediaType = req.MediaType
+	i.Artist = req.Artist
+	i.Director = req.Director
+	i.Year = req.Year
+	i.Genre = req.Genre
+	i.Condition = req.Condition
+	i.Location = req.Location
+	i.Notes = req.Notes
+	i.Edition = req.Edition
+	i.TVDBID = req.TVDBID
+	i.ImdbID = req.ImdbID
+	i.ImageURL = req.ImageURL
 }
 
 func newItemResponse(i models.Item) ItemResponse {
@@ -216,7 +196,9 @@ func newItemResponse(i models.Item) ItemResponse {
 		Condition:    i.Condition,
 		Location:     i.Location,
 		Notes:        i.Notes,
+		Edition:      i.Edition,
 		TVDBID:       i.TVDBID,
+		ImdbID:       i.ImdbID,
 		ImageURL:     i.ImageURL,
 		CreatedAt:    i.CreatedAt,
 		UpdatedAt:    i.UpdatedAt,

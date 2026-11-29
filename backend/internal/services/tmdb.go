@@ -5,151 +5,151 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"fimuver/internal/config"
 )
 
+const tmdbImageBaseURL = "https://image.tmdb.org/t/p/w342"
+
 type TMDBClient struct {
+	token        string
 	apiKey       string
-	baseUrl      string
-	imageBaseUrl string
+	baseURL      string
+	imageBaseURL string
 	client       *http.Client
 }
 
-type tmdbSearchResultStruct struct {
-	TmdbId   int    `json:"id"`
+type TMDBSearchResult struct {
+	ID       int    `json:"id"`
+	TmdbID   string `json:"tmdb_id"`
 	Name     string `json:"name"`
 	Overview string `json:"overview"`
 	Year     int    `json:"year"`
 	ImageURL string `json:"image_url"`
-	Type     string `json:"type"` //series / movie
+	Type     string `json:"type"`
 }
 
-// UnmarshalJSON überschreibt das Standard-Unmarshalling, weil TMDB Titel/Name
-// und Erscheinungsdatum je nach Endpoint unterschiedlich benennt
-// (title/release_date bei Filmen, name/first_air_date bei Serien) und das
-// Jahr aus dem Datum extrahiert werden muss statt es als eigenes Feld zu liefern.
-func (r *tmdbSearchResultStruct) UnmarshalJSON(data []byte) error {
-	var aux struct {
-		TmdbId       int    `json:"id"`
+type tmdbSearchResponse struct {
+	Results []struct {
+		ID           int    `json:"id"`
 		Title        string `json:"title"`
 		Name         string `json:"name"`
 		Overview     string `json:"overview"`
 		ReleaseDate  string `json:"release_date"`
 		FirstAirDate string `json:"first_air_date"`
 		PosterPath   string `json:"poster_path"`
-		MediaType    string `json:"media_type"`
-	}
-
-	if err := json.Unmarshal(data, &aux); err != nil {
-		return err
-	}
-
-	r.TmdbId = aux.TmdbId
-	r.Overview = aux.Overview
-	r.ImageURL = aux.PosterPath
-
-	if aux.Title != "" {
-		r.Name = aux.Title
-	} else {
-		r.Name = aux.Name
-	}
-
-	date := aux.ReleaseDate
-	if date == "" {
-		date = aux.FirstAirDate
-	}
-	if len(date) >= 4 {
-		fmt.Sscanf(date[:4], "%d", &r.Year)
-	}
-
-	r.Type = aux.MediaType
-
-	return nil
+	} `json:"results"`
 }
 
-type tmdbSearchResponse struct {
-	Results []tmdbSearchResultStruct `json:"results"`
-}
-
-func NewTMDBClient(cfg *config.TMBDConfig) *TMDBClient {
+func NewTMDBClient(cfg *config.TMDBConfig) *TMDBClient {
 	return &TMDBClient{
+		token:        cfg.Token,
 		apiKey:       cfg.TmdbApiKey,
-		baseUrl:      cfg.BaseURL,
-		imageBaseUrl: cfg.ImageBaseURL,
+		baseURL:      cfg.BaseURL,
+		imageBaseURL: cfg.ImageBaseURL,
 		client:       &http.Client{Timeout: 10 * time.Second},
 	}
 }
 
-func (c *TMDBClient) doRequest(path string, out interface{}) error {
-	resp, err := c.get(path)
+func (c *TMDBClient) get(path string, out any) error {
+	requestURL := strings.TrimRight(c.baseURL, "/") + path
+	if c.token == "" && c.apiKey != "" {
+		parsedURL, err := url.Parse(requestURL)
+		if err != nil {
+			return fmt.Errorf("error creating tmdb request: %v", err)
+		}
+		query := parsedURL.Query()
+		query.Set("api_key", c.apiKey)
+		parsedURL.RawQuery = query.Encode()
+		requestURL = parsedURL.String()
+	}
+
+	req, err := http.NewRequest(http.MethodGet, requestURL, nil)
 	if err != nil {
-		return err
+		return fmt.Errorf("error creating tmdb request: %v", err)
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("error while tmdb request: %v", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("error while tmdb-request: status %s", resp.Status)
+		return fmt.Errorf("tmdb request failed with status: %s", resp.Status)
 	}
-
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
 		return fmt.Errorf("error decoding tmdb response: %v", err)
 	}
-
 	return nil
 }
 
-func (c *TMDBClient) get(path string) (*http.Response, error) {
-	separator := "?"
-	if strings.Contains(path, "?") {
-		separator = "&"
+func (c *TMDBClient) ImdbID(tmdbID string) (string, error) {
+	var raw struct {
+		ImdbID string `json:"imdb_id"`
 	}
-
-	req, err := http.NewRequest(http.MethodGet, c.baseUrl+path+separator+"api_key="+url.QueryEscape(c.apiKey), nil)
-	if err != nil {
-		return nil, fmt.Errorf("error creating GET request: %v", err)
+	if err := c.get("/movie/"+url.PathEscape(tmdbID)+"/external_ids", &raw); err != nil {
+		return "", err
 	}
-
-	req.Header.Set("Accept", "application/json")
-
-	return c.client.Do(req)
+	return raw.ImdbID, nil
 }
 
-func (c *TMDBClient) resolveImageURLs(results []tmdbSearchResultStruct) []tmdbSearchResultStruct {
-	for i := range results {
-		if results[i].ImageURL != "" {
-			results[i].ImageURL = c.imageBaseUrl + results[i].ImageURL
+func (c *TMDBClient) SearchMovies(query string) ([]TMDBSearchResult, error) {
+	return c.search("/search/movie", query, "movie")
+}
+
+func (c *TMDBClient) SearchSeries(query string) ([]TMDBSearchResult, error) {
+	return c.search("/search/tv", query, "series")
+}
+
+func (c *TMDBClient) search(endpoint, query, mediaType string) ([]TMDBSearchResult, error) {
+	var raw tmdbSearchResponse
+	path := fmt.Sprintf("%s?query=%s&language=de-DE", endpoint, url.QueryEscape(query))
+	if err := c.get(path, &raw); err != nil {
+		return nil, err
+	}
+
+	imageBaseURL := c.imageBaseURL
+	if imageBaseURL == "" {
+		imageBaseURL = tmdbImageBaseURL
+	}
+	imageBaseURL = strings.TrimRight(imageBaseURL, "/")
+
+	results := make([]TMDBSearchResult, 0, len(raw.Results))
+	for _, result := range raw.Results {
+		name := result.Title
+		date := result.ReleaseDate
+		if mediaType == "series" {
+			name = result.Name
+			date = result.FirstAirDate
 		}
+
+		year := 0
+		if len(date) >= 4 {
+			year, _ = strconv.Atoi(date[:4])
+		}
+
+		imageURL := ""
+		if result.PosterPath != "" {
+			imageURL = imageBaseURL + result.PosterPath
+		}
+
+		results = append(results, TMDBSearchResult{
+			ID:       result.ID,
+			TmdbID:   strconv.Itoa(result.ID),
+			Name:     name,
+			Overview: result.Overview,
+			Year:     year,
+			ImageURL: imageURL,
+			Type:     mediaType,
+		})
 	}
-	return results
-}
-
-func (c *TMDBClient) SearchMovies(query string) ([]tmdbSearchResultStruct, error) {
-	var resp tmdbSearchResponse
-	path := fmt.Sprintf("/search/movie?query=%s", url.QueryEscape(query))
-	if err := c.doRequest(path, &resp); err != nil {
-		return nil, err
-	}
-
-	for i := range resp.Results {
-		resp.Results[i].Type = "movie"
-	}
-
-	return c.resolveImageURLs(resp.Results), nil
-}
-
-func (c *TMDBClient) SearchSeries(query string) ([]tmdbSearchResultStruct, error) {
-	var resp tmdbSearchResponse
-	path := fmt.Sprintf("/search/tv?query=%s", url.QueryEscape(query))
-	if err := c.doRequest(path, &resp); err != nil {
-		return nil, err
-	}
-
-	for i := range resp.Results {
-		resp.Results[i].Type = "series"
-	}
-
-	return c.resolveImageURLs(resp.Results), nil
+	return results, nil
 }

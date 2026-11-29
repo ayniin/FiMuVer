@@ -22,7 +22,8 @@ type TVDBConfig struct {
 	BaseURL    string `yaml:"base_url"`
 }
 
-type TMBDConfig struct {
+type TMDBConfig struct {
+	Token        string `yaml:"token"`
 	TmdbApiKey   string `yaml:"tmdb_api_key"`
 	BaseURL      string `yaml:"base_url"`
 	ImageBaseURL string `yaml:"image_base_url"`
@@ -48,7 +49,7 @@ type Config struct {
 	Server   ServerConfig   `yaml:"server"`
 	Database DatabaseConfig `yaml:"database"`
 	TVDB     TVDBConfig     `yaml:"tvdb"`
-	TMDB     TMBDConfig     `yaml:"tmdb"`
+	TMDB     TMDBConfig     `yaml:"tmdb"`
 	Discogs  DiscogsConfig  `yaml:"discogs"`
 	JWT      JWTConfig      `yaml:"jwt"`
 }
@@ -114,6 +115,9 @@ func LoadConfig(filepath string) (*Config, error) {
 		cfg.TVDB.BaseURL = "https://api4.thetvdb.com/v4"
 	}
 
+	if tmdbToken := os.Getenv("TMDB_TOKEN"); tmdbToken != "" {
+		cfg.TMDB.Token = tmdbToken
+	}
 	if tmdbApiKey := os.Getenv("TMDB_API_KEY"); tmdbApiKey != "" {
 		cfg.TMDB.TmdbApiKey = tmdbApiKey
 	}

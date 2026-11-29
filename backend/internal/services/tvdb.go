@@ -34,7 +34,7 @@ type tvdbSearchResultStruct struct {
 	Overview string `json:"overview"`
 	Year     int    `json:"year"`
 	ImageURL string `json:"image_url"`
-	Type     string `json:"type"` //series / movie
+	Type     string `json:"type"`
 }
 
 // UnmarshalJSON überschreibt das Standard-Unmarshalling, weil TVDB "year"

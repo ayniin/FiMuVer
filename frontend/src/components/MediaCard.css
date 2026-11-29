@@ -74,6 +74,11 @@
   color: var(--text-muted);
 }
 
+.media-card-edition {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
 .media-card-delete {
   position: absolute;
   top: 0.5rem;

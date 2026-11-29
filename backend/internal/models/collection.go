@@ -25,7 +25,7 @@ type Collection struct {
 
 	// Beziehungen
 	User  User   `gorm:"foreignKey:UserID" json:"user,omitempty"`
-	Items []Item `gorm:"foreignKey:CollectionID;constraint:OnDelete:CASCADE;json:"items,omitempty"`
+	Items []Item `gorm:"foreignKey:CollectionID;constraint:OnDelete:CASCADE" json:"items,omitempty"`
 }
 
 // TableName gibt den Namen der Tabelle für GORM an

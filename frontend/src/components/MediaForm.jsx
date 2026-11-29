@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FiSearch } from 'react-icons/fi';
 import { MEDIA_TYPES, MEDIA_TYPE_LABELS, CONDITIONS, CONDITION_LABELS, Media, isMusicType } from '../types';
 import TVDBAPI from '../services/tvdb';
+import EditionAPI from '../services/editionapi';
 import TMDBAPI from '../services/tmdb';
 import DiscogsAPI from '../services/discogs';
 import MediaCover from './MediaCover';
@@ -43,6 +44,13 @@ export default function MediaForm({ media = null, onSubmit, onCancel }) {
   const [errors, setErrors] = useState(EMPTY_ERRORS);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [editions, setEditions] = useState([]);
+  const [imdbLookupError, setImdbLookupError] = useState('');
+  const [imdbLookupLoading, setImdbLookupLoading] = useState(false);
+
+  useEffect(() => {
+    EditionAPI.getAllEditions().then(setEditions).catch(() => setEditions([]));
+  }, []);
 
   const resetSearch = () => {
     setResults(EMPTY_RESULTS);
@@ -100,7 +108,8 @@ export default function MediaForm({ media = null, onSubmit, onCancel }) {
     }
   };
 
-  const handleResultSelect = (result, source) => {
+  const handleResultSelect = async (result, source) => {
+    setImdbLookupError('');
     setFormData({
       ...formData,
       title: result.name || formData.title,
@@ -108,15 +117,29 @@ export default function MediaForm({ media = null, onSubmit, onCancel }) {
       description: result.overview && source !== 'discogs' ? result.overview : formData.description,
       year: result.year || formData.year,
       image_url: result.image_url || formData.image_url,
-      tmdb_id: source === 'tmdb' ? result.id : formData.tmdb_id,
       tvdb_id: source === 'tvdb' ? result.tvdb_id : formData.tvdb_id,
+      imdb_id: source === 'tmdb' && searchType === 'movie' ? '' : formData.imdb_id,
     });
     resetSearch();
     setSearchQuery('');
+
+    if (source === 'tmdb' && searchType === 'movie' && result.id) {
+      setImdbLookupLoading(true);
+      try {
+        const imdbId = await TMDBAPI.getImdbId(result.id);
+        if (imdbId) setFormData((previous) => ({ ...previous, imdb_id: imdbId }));
+        else setImdbLookupError('TMDB kennt für diesen Film keine IMDb-ID');
+      } catch (error) {
+        setImdbLookupError(error.message || 'IMDb-ID konnte nicht geladen werden');
+      } finally {
+        setImdbLookupLoading(false);
+      }
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (imdbLookupLoading) return;
     setSubmitting(true);
     setSubmitError('');
     try {
@@ -244,6 +267,8 @@ export default function MediaForm({ media = null, onSubmit, onCancel }) {
         )}
       </section>
 
+      {imdbLookupError && <div className="alert alert--error" role="alert">{imdbLookupError}</div>}
+
       <div className="media-form-main">
         <MediaCover media={formData} className="media-form-cover" />
 
@@ -260,6 +285,36 @@ export default function MediaForm({ media = null, onSubmit, onCancel }) {
               required
               placeholder={isMusic ? 'z.B. The Dark Side of the Moon' : 'z.B. The Matrix'}
             />
+          </div>
+
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="imdb_id">IMDb-ID</label>
+              <input
+                className="input"
+                type="text"
+                id="imdb_id"
+                name="imdb_id"
+                value={formData.imdb_id || ''}
+                onChange={handleChange}
+                placeholder="z.B. tt0133093"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="edition">Edition</label>
+              <select
+                className="input"
+                id="edition"
+                name="edition"
+                value={formData.edition || ''}
+                onChange={handleChange}
+              >
+                <option value="">—</option>
+                {editions.map((edition) => (
+                  <option key={edition.id} value={edition.name}>{edition.name}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="field-row">
@@ -372,8 +427,8 @@ export default function MediaForm({ media = null, onSubmit, onCancel }) {
         <button type="button" className="btn btn--secondary" onClick={onCancel} disabled={submitting}>
           Abbrechen
         </button>
-        <button type="submit" className="btn btn--primary" disabled={submitting}>
-          {submitting ? 'Wird gespeichert…' : media ? 'Änderungen speichern' : 'Hinzufügen'}
+        <button type="submit" className="btn btn--primary" disabled={submitting || imdbLookupLoading}>
+          {imdbLookupLoading ? 'IMDb-ID wird geladen…' : submitting ? 'Wird gespeichert…' : media ? 'Änderungen speichern' : 'Hinzufügen'}
         </button>
       </div>
     </form>

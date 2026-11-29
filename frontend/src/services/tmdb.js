@@ -10,6 +10,11 @@ const TMDBAPI = {
         const data = await apiGet(`/tmdb/search/movies?q=${encodeURIComponent(query)}`);
         return data?.data || [];
     },
+
+    async getImdbId(tmdbId) {
+        const data = await apiGet(`/tmdb/movies/${encodeURIComponent(tmdbId)}/imdb`);
+        return data?.data?.imdb_id || '';
+    },
 };
 
 export default TMDBAPI;

@@ -29,8 +29,6 @@ func main() {
 		log.Fatalf("Fehler beim Laden der Konfiguration: %v", err)
 	}
 
-	// Gib die geladene Konfiguration aus
-	log.Printf("Geladene Konfiguration: %+v\n", cfg)
 	log.Printf("Datenbank DSN: %s\n", cfg.Database.GetDSN())
 
 	// Initialisiere Datenbank
@@ -128,6 +126,7 @@ func main() {
 		tmdb := secure.Group("/tmdb")
 		{
 			tmdb.GET("/search/movies", tmdbHandler.SearchMovies)
+			tmdb.GET("/movies/:id/imdb", tmdbHandler.GetImdbID)
 			tmdb.GET("/search/series", tmdbHandler.SearchSeries)
 		}
 
